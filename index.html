@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Kuhweide Runner</title>
+<style>
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #87CEEB;
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let gravity = 1;
+let speed = 6;
+let score = 0;
+let gameOver = false;
+let restartTimer = 5;
+let lastSpeedIncrease = Date.now();
+let time = 0;
+
+const player = {
+    x: 120,
+    y: canvas.height - 150,
+    width: 40,
+    height: 60,
+    dy: 0,
+    jumps: 0
+};
+
+let obstacles = [];
+let lastTap = 0;
+
+// INPUT
+document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !gameOver) {
+        let now = Date.now();
+        if (player.jumps < 2) {
+            player.dy = (now - lastTap < 250) ? -20 : -14;
+            player.jumps++;
+        }
+        lastTap = now;
+    }
+});
+
+// OBSTACLES
+function spawnObstacle() {
+    let type = Math.random() > 0.5 ? "cow" : "poop";
+
+    obstacles.push({
+        x: canvas.width,
+        type,
+        width: type === "cow" ? 100 : 40,
+        height: type === "cow" ? 80 : 30,
+        passed: false,
+        animOffset: Math.random() * 100
+    });
+}
+setInterval(spawnObstacle, 1400);
+
+// UPDATE
+function update() {
+    if (gameOver) return;
+
+    time += 0.1;
+
+    player.dy += gravity;
+    player.y += player.dy;
+
+    if (player.y >= canvas.height - 150) {
+        player.y = canvas.height - 150;
+        player.dy = 0;
+        player.jumps = 0;
+    }
+
+    obstacles.forEach(o => {
+        o.x -= speed;
+
+        if (!o.passed && o.x + o.width < player.x) {
+            o.passed = true;
+            score += (o.type === "cow") ? 2 : 1;
+        }
+
+        if (
+            player.x < o.x + o.width &&
+            player.x + player.width > o.x &&
+            player.y < (canvas.height - 100 - o.height) + o.height &&
+            player.y + player.height > (canvas.height - 100 - o.height)
+        ) {
+            gameOver = true;
+            startRestartCountdown();
+        }
+    });
+
+    obstacles = obstacles.filter(o => o.x + o.width > 0);
+
+    if (Date.now() - lastSpeedIncrease > 3000) {
+        speed *= 1.05;
+        lastSpeedIncrease = Date.now();
+    }
+}
+
+// RESTART
+function startRestartCountdown() {
+    let interval = setInterval(() => {
+        restartTimer--;
+        if (restartTimer <= 0) {
+            clearInterval(interval);
+            resetGame();
+        }
+    }, 1000);
+}
+
+function resetGame() {
+    obstacles = [];
+    speed = 6;
+    score = 0;
+    restartTimer = 5;
+    gameOver = false;
+    player.y = canvas.height - 150;
+    player.dy = 0;
+    player.jumps = 0;
+    lastSpeedIncrease = Date.now();
+    loop();
+}
+
+// DRAW BACKGROUND
+function drawBackground() {
+    ctx.fillStyle = "#87CEEB";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Sonne
+    ctx.fillStyle = "yellow";
+    ctx.beginPath();
+    ctx.arc(canvas.width - 100, 100, 50, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wiese
+    ctx.fillStyle = "#2ecc71";
+    ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+}
+
+// FARMER (animiert)
+function drawPlayer() {
+    let bob = Math.sin(time * 6) * 2;
+
+    // Beine
+    ctx.strokeStyle = "black";
+    ctx.lineWidth = 4;
+
+    let legSwing = Math.sin(time * 10) * 10;
+
+    ctx.beginPath();
+    ctx.moveTo(player.x + 10, player.y + 60);
+    ctx.lineTo(player.x + 10 + legSwing, player.y + 80);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(player.x + 30, player.y + 60);
+    ctx.lineTo(player.x + 30 - legSwing, player.y + 80);
+    ctx.stroke();
+
+    // Körper
+    ctx.fillStyle = "#3498db";
+    ctx.fillRect(player.x, player.y + bob, 40, 40);
+
+    // Kopf
+    ctx.fillStyle = "#f1c27d";
+    ctx.beginPath();
+    ctx.arc(player.x + 20, player.y - 10 + bob, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hut 🎩
+    ctx.fillStyle = "#6b3e26";
+    ctx.fillRect(player.x + 5, player.y - 25 + bob, 30, 10);
+    ctx.fillRect(player.x + 10, player.y - 40 + bob, 20, 15);
+}
+
+// KUH (animiert)
+function drawCow(o) {
+    let y = canvas.height - 100 - o.height;
+    let walk = Math.sin((time + o.animOffset) * 6) * 5;
+
+    // Körper
+    ctx.fillStyle = "white";
+    ctx.fillRect(o.x, y + walk, o.width, o.height);
+
+    // Flecken
+    ctx.fillStyle = "black";
+    ctx.fillRect(o.x + 15, y + 10 + walk, 25, 20);
+    ctx.fillRect(o.x + 50, y + 30 + walk, 30, 25);
+
+    // Kopf
+    ctx.fillRect(o.x - 25, y + 20 + walk, 25, 20);
+
+    // Beine (animiert)
+    ctx.strokeStyle = "black";
+    ctx.lineWidth = 5;
+
+    let leg = Math.sin((time + o.animOffset) * 10) * 10;
+
+    for (let i = 0; i < 4; i++) {
+        let lx = o.x + 15 + i * 15;
+        ctx.beginPath();
+        ctx.moveTo(lx, y + o.height + walk);
+        ctx.lineTo(lx + (i % 2 ? leg : -leg), y + o.height + 20 + walk);
+        ctx.stroke();
+    }
+
+    // Schwanz
+    ctx.beginPath();
+    ctx.moveTo(o.x + o.width, y + 10 + walk);
+    ctx.lineTo(o.x + o.width + 10, y + 5 + walk + Math.sin(time*10)*5);
+    ctx.stroke();
+}
+
+// KOT 💩
+function drawPoop(o) {
+    let y = canvas.height - 100 - o.height;
+
+    ctx.fillStyle = "#5a2d0c";
+    ctx.beginPath();
+    ctx.moveTo(o.x, y + 20);
+    ctx.bezierCurveTo(o.x + 10, y, o.x + 30, y, o.x + 40, y + 20);
+    ctx.bezierCurveTo(o.x + 30, y + 30, o.x + 10, y + 30, o.x, y + 20);
+    ctx.fill();
+}
+
+// DRAW
+function drawObstacles() {
+    obstacles.forEach(o => {
+        if (o.type === "cow") drawCow(o);
+        else drawPoop(o);
+    });
+}
+
+function drawUI() {
+    ctx.fillStyle = "black";
+    ctx.font = "24px Arial";
+    ctx.fillText("Score: " + score, 20, 40);
+}
+
+function drawGameOver() {
+    ctx.font = "50px Arial";
+    ctx.fillText("Game Over", canvas.width/2 - 150, canvas.height/2);
+
+    ctx.font = "30px Arial";
+    ctx.fillText("Restart in: " + restartTimer, canvas.width/2 - 120, canvas.height/2 + 50);
+}
+
+// LOOP
+function loop() {
+    update();
+    drawBackground();
+    drawPlayer();
+    drawObstacles();
+    drawUI();
+
+    if (gameOver) drawGameOver();
+    else requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
